@@ -127,3 +127,35 @@ test('product facts verify a literal retail line despite conflicting prefix sugg
   assert.deepEqual(page.rows.map(p=>p.sku),['1']);
   assert.deepEqual(page.issues,[]);
 });
+
+test('conflicting generic titles keep the requested pack separate from confirmed manufacturers', async () => {
+  const {storefrontAttribution,verifiedFactPage} = await import('./facts.js');
+  const item = {nameComplete:'Substância 0,4mg Genérico Laboratório A 30 Cápsulas Liberação Prolongada'};
+  const product = {brand:'Laboratório B',link:'https://example.test/caixa',
+    productTitle:'Substância Liberação Prolongada 0,4mg Genérico Laboratório B 30 Cápsulas'};
+  const row = {name:item.nameComplete,sku:'123',brand:product.brand,productUrl:product.link,
+    facts:{'Princípio Ativo':['Substância']},...storefrontAttribution(product,item)};
+  assert.deepEqual(row.manufacturerClaims.map(c=>[c.name,c.source,c.url]), [
+    ['Laboratório A','retailer_item_title',product.link],['Laboratório B','retailer_page_title',product.link]]);
+  for (const title of [product.productTitle.replace('30','60'),product.productTitle.replace('0,4mg','4mg'),
+      product.productTitle.replace('Prolongada','Imediata'),product.productTitle.replace('Substância','Outro'),
+      product.productTitle.replace('Cápsulas','Comprimidos')]) {
+    assert.equal(storefrontAttribution({...product,productTitle:title},item),undefined);
+  }
+  assert.equal(storefrontAttribution({...product,brand:'Outra marca'},item),undefined);
+  const confirmed = {...row,sku:'456',name:'Substância 0,4mg Genérico Laboratório B 30 Cápsulas'};
+  delete confirmed.manufacturerClaims;
+  const facts = verifiedFactPage({facts:async()=>[row,confirmed]},verifyProduct,
+    async q=>({kind:'ingredient',name:'substância',suffix:q,suggestions:[]}),assert.fail);
+  for (const [q,confirmedIds] of [['laboratório a',[]],['laboratório b',['456']]]) {
+    assert.equal(verifyProduct(row,{kind:'ingredient',name:'substância',suffix:q}),undefined);
+    const result=await facts(q+' 30 cápsulas');
+    assert.deepEqual(result.rows.map(p=>p.sku),confirmedIds);
+    assert.deepEqual(result.unconfirmed.map(p=>p.sku),['123']);
+    assert.deepEqual(result.issues,[]);
+    assert.ok(!(await facts(q+' 60 cápsulas')).unconfirmed);
+  }
+  const broad=await facts('30 cápsulas');
+  assert.deepEqual(broad.rows.map(p=>p.sku),['123','456']);
+  assert.ok(!broad.unconfirmed);
+});
