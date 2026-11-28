@@ -94,3 +94,23 @@ test('directory separates each published opening period, holiday information and
   assert.equal(rows[1].phone,'3232-1234'); assert.equal(rows[2].opensOnHolidays,null);
   assert.equal(rows[2].openingHours.weekdays,null); assert.ok(!('isOpen' in rows[0]));
 });
+
+test('factual lookup preserves conflicts between the pack summary and a corroborating catalog',async()=>{
+  const {storefrontAttribution,verifiedFactPage} = await import('./facts.js');
+  const name = 'Marca Exemplo Cloridrato de Tansulosina 0,4mg 30 Cápsulas';
+  const item = {nameComplete:name,complementName:'<p>Encontre Marca Exemplo 0,4mg da Biolab na Drogaria São Paulo. Caixa com 30 cápsulas.</p>'};
+  const summary = storefrontAttribution({},item);
+  assert.equal(summary.storefrontAttribution,'Biolab');
+  for (const changed of ['Outro 0,4mg','Marca Incompatível 0,4mg','Marca Exemplo 4 mg']) {
+    assert.equal(storefrontAttribution({}, {...item,complementName:item.complementName.replace('Marca Exemplo 0,4mg',changed)}),undefined);
+  }
+  const row = {name,sku:'1',gtin:'7898146826867',brand:'Eurofarma',productUrl:'https://example.test/item',
+    facts:{'Princípio Ativo':['Cloridrato de tansulosina']},...summary};
+  const ref = {name,brand:'Marca Exemplo',details:{fabricante:'Eurofarma'},eanCode:row.gtin,url:'exemplo.html'};
+  const page = verifiedFactPage({facts:async()=>[row]},verifyProduct,
+    async()=>({kind:'ingredient',name:'tansulosina',suffix:'eurofarma',suggestions:[]}),async()=>[ref]);
+  const result = await page('tansulosina Eurofarma');
+  assert.deepEqual(result.rows,[]);
+  assert.deepEqual(result.unconfirmed[0].manufacturerClaims.map(c=>c.name),['Biolab','Eurofarma']);
+  assert.equal(result.unconfirmed[0].manufacturerClaims[0].url,row.productUrl);
+});

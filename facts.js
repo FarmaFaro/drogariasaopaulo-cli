@@ -5,6 +5,22 @@ import {requestsDrops} from 'drogasil-cli/retailer-workflows';
 const words = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g, ' ');
 const startsWithName = (title, name) => (words(title)+' ').startsWith(name+' ');
 
+// Only the pack-specific storefront introduction identifies a supplier here.
+// Other prose can mention brands, products and companies unrelated to this pack.
+export function storefrontAttribution(product, item) {
+  const summary = String(item.complementName ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g,' ').trim();
+  const match = /^Encontre (.+?) (?:da|do) ([\p{L}\d -]{2,60}) na Drogaria S[aã]o Paulo\b/iu.exec(summary);
+  if (!match) return;
+  const title = words(item.nameComplete || item.name);
+  const heading = words(match[1]);
+  const strengths = text => text.match(/\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ui)(?:\s*\/\s*(?:ml|g|h))?\b/g)?.map(value => value.replace(/\s/g,'').replace(',','.')) ?? [];
+  const [strength, ...other] = strengths(heading);
+  const tradeName = heading.match(/^(.+?)\s+(?=\d)/)?.[1];
+  if (!tradeName || !strength || other.length || strengths(title).join() !== strength ||
+      !startsWithName(title, tradeName)) return;
+  return {storefrontAttribution:match[2].trim()};
+}
+
 async function referencesFor(gtin) {
   const {hits} = await searchProducts(gtin, {hitsPerPage:100,
     attributes:['eanCode','isActive','name','brand','details.fabricante','url']});
@@ -27,8 +43,14 @@ async function manufacturerMatch(row, intent, verify, references) {
         !startsWithName(row.name, tradeName) || !startsWithName(ref.name, tradeName)) continue;
     if (typeof ref.url === 'string' && /^[\w%-][\w%./-]*\.html$/i.test(ref.url) &&
         samePack({gtin:String(ref.eanCode),name:ref.name},row)) {
-      return {...verified, manufacturer:ref.details.fabricante,
-        manufacturerSource:new URL(ref.url, 'https://www.drogasil.com.br').href};
+      const url = new URL(ref.url, 'https://www.drogasil.com.br').href;
+      if (row.storefrontAttribution && words(row.storefrontAttribution) !== maker) {
+        return {...verified, manufacturerClaims:[
+          {name:row.storefrontAttribution, source:'retailer_pack_summary', url:row.productUrl},
+          {name:ref.details.fabricante, source:'reference_pack_manufacturer', url},
+        ]};
+      }
+      return {...verified, manufacturer:ref.details.fabricante, manufacturerSource:url};
     }
   }
 }
@@ -43,10 +65,11 @@ export function verifiedFactPage(source, verify, intentFor = medicationIntent, r
     if (intent.kind === 'text' && intent.suggestions.length) return {rows:[],issues:[]};
     const term = intent.kind === 'text' ? query : intent.name;
     const found = [];
+    const unconfirmed = [];
     const seen = new Set();
     const start = (page-1)*limit;
     const issues = new Set();
-    const result = () => ({rows:found.slice(start), issues:[...issues]});
+    const result = () => ({rows:found.slice(start), issues:[...issues], ...(unconfirmed.length && {unconfirmed})});
     for (let n=1; ; n++) {
       let rows;
       try { rows = await source.facts(term,n,50); }
@@ -60,7 +83,9 @@ export function verifiedFactPage(source, verify, intentFor = medicationIntent, r
           try { match = await manufacturerMatch(row,intent,verify,references); }
           catch { issues.add('manufacturer_lookup_failed'); }
         }
-        if (match) found.push(match);
+        if (match?.manufacturerClaims) {
+          if (page === 1 && unconfirmed.length < limit) unconfirmed.push(match);
+        } else if (match) found.push(match);
         if (found.length === start+limit) return result();
       }
       if (rows.length < 50 || seen.size === before) return result();
