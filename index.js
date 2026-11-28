@@ -1,5 +1,7 @@
 import { withBrandPacks } from 'drogasil-cli/retailer-workflows';
+import { withStorefrontPickup } from './checkout.js';
 import { stores } from './stores.js';
+import { storefrontAttribution, verifiedFactPage } from './facts.js';
 import { createRetailer } from 'paguemenos-cli/vtex';
 import { medicationCatalog, verifiedRow } from 'drogasil-cli/medication-catalog';
 
@@ -8,7 +10,8 @@ export function verifyProduct(row, intent) {
   const ingredients = [row.facts?.['Princípio Ativo']].flat().filter(value=>typeof value === 'string' && value.trim());
   return verifiedRow(row,intent,{ingredients,evidence:{source:'retailer_field',field:'Princípio Ativo'}});
 }
-export const retailer = withBrandPacks(medicationCatalog({ ...createRetailer(storefront), stores, directoryScope: 'national' }, {
+const catalog = withStorefrontPickup(createRetailer({...storefront, compositionEvidence:storefrontAttribution}));
+export const retailer = withBrandPacks(medicationCatalog({ ...catalog, factsPage:verifiedFactPage(catalog,verifyProduct), stores, directoryScope: 'national' }, {
   async searchVerified(intent,page,limit) {
     const text = intent.kind === 'text' ? [intent.name,intent.suffix].filter(Boolean).join(' ') : intent.name;
     const catalog = createRetailer({...storefront,prepareSearch:() => ({
