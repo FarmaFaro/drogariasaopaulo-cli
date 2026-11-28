@@ -17,6 +17,6 @@
   },
   "dependencies": {
     "drogasil-cli": "https://codeload.github.com/godely/drogasil-cli/tar.gz/51c87030277d8e08afe67150ee616e9907e21fff",
-    "paguemenos-cli": "https://codeload.github.com/godely/paguemenos-cli/tar.gz/9c3ed444417be574ce0e2c2f3e604979333e56ed"
+    "paguemenos-cli": "https://codeload.github.com/godely/paguemenos-cli/tar.gz/26d9c28895b3b7f7de40f7ec32dbe90c0f8c5b51"
   }
 }
