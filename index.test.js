@@ -114,3 +114,16 @@ test('factual lookup preserves conflicts between the pack summary and a corrobor
   assert.deepEqual(result.unconfirmed[0].manufacturerClaims.map(c=>c.name),['Biolab','Eurofarma']);
   assert.equal(result.unconfirmed[0].manufacturerClaims[0].url,row.productUrl);
 });
+
+test('product facts verify a literal retail line despite conflicting prefix suggestions',async()=>{
+  const {verifiedFactPage}=await import('./facts.js');
+  const source={facts:async()=>[
+    {sku:'1',brand:'Ever Care',name:'Descongestionante Nasal Spray Ever Care 50ml'},
+    {sku:'2',brand:'Ever Care',name:'Repelente Ever Care Spray 50ml'},
+  ]};
+  const lookup=verifiedFactPage(source,verifyProduct,async()=>({kind:'text',name:'ever',suffix:'care spray nasal',
+    suggestions:['everolimo']}),assert.fail);
+  const page=await lookup('Ever Care spray nasal');
+  assert.deepEqual(page.rows.map(p=>p.sku),['1']);
+  assert.deepEqual(page.issues,[]);
+});

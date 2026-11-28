@@ -1,5 +1,5 @@
 import {samePack, searchProducts} from 'drogasil-cli';
-import {medicationIntent} from 'drogasil-cli/medication-catalog';
+import {canVerifyRetailBrandLine, medicationIntent} from 'drogasil-cli/medication-catalog';
 import {requestsDrops} from 'drogasil-cli/retailer-workflows';
 
 const words = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g, ' ');
@@ -61,8 +61,11 @@ export function verifiedFactPage(source, verify, intentFor = medicationIntent, r
       throw new TypeError('Página inválida');
     // The caller verifies drop labels and matched barcodes before paging them.
     if (/^\d+$/.test(query) || requestsDrops(query)) return {rows:await source.facts(query,page,limit),issues:[]};
-    const intent = await intentFor(query);
-    if (intent.kind === 'text' && intent.suggestions.length) return {rows:[],issues:[]};
+    let intent = await intentFor(query);
+    if (intent.kind === 'text' && intent.suggestions.length) {
+      if (!canVerifyRetailBrandLine(intent)) return {rows:[],issues:[]};
+      intent = {...intent,requireRetailBrandLine:true};
+    }
     const term = intent.kind === 'text' ? query : intent.name;
     const found = [];
     const unconfirmed = [];
@@ -79,7 +82,7 @@ export function verifiedFactPage(source, verify, intentFor = medicationIntent, r
         if (seen.has(row.sku)) continue;
         seen.add(row.sku);
         let match = verify(row,intent);
-        if (!match) {
+        if (!match && !intent.requireRetailBrandLine) {
           try { match = await manufacturerMatch(row,intent,verify,references); }
           catch { issues.add('manufacturer_lookup_failed'); }
         }
