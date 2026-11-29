@@ -50,6 +50,20 @@ test('other-banner quotes revert to the catalog price and unknown identities nev
     assert.equal(quote.pickupVerification.status,status);assert.equal(quote.pickupVerification.otherBannerPoints,other);
   }
 });
+
+test('São Paulo reports the checkout refusal without consulting the store directory',async()=>{
+  const catalog=createRetailer({name:'Drogaria São Paulo',site:'https://example.org'},async()=>Response.json({
+    items:[{id:offer.sku,seller:offer.sellerId,quantity:1,availability:'cannotBeDelivered'}],
+    logisticsInfo:[{itemIndex:0,itemId:offer.sku,slas:[]}],
+  }));
+  const api=withStorefrontPickup(catalog,assert.fail);
+  const quote=await api.local(offer,origin);
+  assert.equal(quote.fulfillmentReason,'no_method_for_origin');
+  assert.equal(quote.localStatus,'unavailable');
+  assert.deepEqual(quote.methods,[]);
+  assert.equal(quote.currentPrice,offer.currentPrice);
+  assert.equal(quote.branchQuantity,undefined);
+});
 test('delivery survives a directory failure, pure delivery skips the directory, and pickup only reports failure',async()=>{
   const delivery={deliveryChannel:'delivery',id:'Entrega',price:100};
   const failed=async()=>{throw Error('directory failed')};
@@ -71,6 +85,47 @@ test('neighborhood names need a documented full address and repeated branch iden
   assert.match(roster.identify({pickupPointId:'a_4'}).source,/campinas/);
   assert.equal(roster.identify({pickupPointId:'drogariaspachecoabc_8'}),null);
 });
+test('six registry addresses classify the same physical branches for the locator and checkout', async () => {
+  const sites = [
+    ['SP','Piracicaba','Rua do Rosário, 2218','8474613'],
+    ['SP','Jundiaí','Rua Benvinda Del Nero, 1615 - Loja 01 02 03 e 04 Lote 12 Quadra B','8445400'],
+    ['SP','Santos','R. Alexandre Herculano, 160, loja 162 e 164','8443955'],
+    ['SP','Campinas','Av. Brasil, 1851','8504148'],
+    ['SP','Campinas','Av. José de Sousa Campos, 1975','8536287'],
+    ['MG','Belo Horizonte','R. Jornalista Djalma Andrade, 977','8524521'],
+  ];
+  const rows = sites.map(([uf,cidade,endereco],i) => ({
+    uf,cidade,endereco,codigo:i+1,contaVtex:'shared',nome:'Centro',
+  }));
+  const roster = classifyDirectory(rows);
+  assert.deepEqual(roster.stores.map(s => s.id), ['1','2','3','4','5']);
+  const methods = rows.map(row => sla('shared_' + row.codigo));
+  for (const [i,method] of methods.entries()) {
+    const match = roster.identify(method);
+    assert.ok(match.source.endsWith(sites[i][3]));
+    assert.equal(match.banner, i===5 ? 'pacheco' : 'drogariasaopaulo');
+  }
+  const api = fixture(methods, async () => roster);
+  for (const quote of [await api.local(offer,origin), ...(await api.basket([{offer,quantity:1}],origin))]) {
+    assert.deepEqual(quote.methods.map(m => m.directoryBranchId), ['1','2','3','4','5']);
+    assert.equal(quote.pickupVerification.otherBannerPoints, 1);
+    assert.equal(quote.pickupVerification.unknownPoints, 0);
+  }
+});
+
+test('a different shop, a different municipality or contradictory banners leave pickup unverified', () => {
+  const rows = [
+    ['Santos','R. Alexandre Herculano, 160, loja 166','Centro','SP'],
+    ['Outra','Av. Brasil, 1851','Centro','SP'],
+    ['Campinas','Av. Brasil, 18510','Centro','SP'],
+    ['Campinas','Av. Brasil, 1851','Drogarias Pacheco','SP'],
+    ['Belo Horizonte','R. Jornalista Djalma Andrade, 977','Drogaria São Paulo','MG'],
+  ].map(([cidade,endereco,nome,uf],i) => ({uf,cidade,endereco,nome,codigo:i,contaVtex:'shared'}));
+  const roster = classifyDirectory(rows);
+  assert.equal(roster.stores.length, 0);
+  for (const row of rows) assert.equal(roster.identify({pickupPointId:'shared_' + row.codigo}),null);
+});
+
 test('concurrent directory reads share one fetch and recover after a failure',async()=>{
   let calls=0;
   const request=async()=>++calls===1 ? Response.json({}, {status:503}) : Response.json({retorno:raw});
