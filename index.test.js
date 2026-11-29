@@ -159,3 +159,11 @@ test('conflicting generic titles keep the requested pack separate from confirmed
   assert.deepEqual(broad.rows.map(p=>p.sku),['123','456']);
   assert.ok(!broad.unconfirmed);
 });
+
+test('a box count without a unit respects the São Paulo listing and the requested route', () => {
+  const intent = {name:'exemplo',kind:'brand',suffix:'sublingual 0,25 mg, caixa com 30'};
+  const row = {name:'Exemplo 0,25 mg 30 comprimidos sublinguais',facts:{Quantidade:'30'}};
+  assert.equal(verifyProduct(row,intent)?.name,row.name);
+  assert.equal(verifyProduct({...row,facts:{Quantidade:'60'}},intent),undefined);
+  assert.equal(verifyProduct({...row,name:'Exemplo 0,25 mg 30 comprimidos'},intent),undefined);
+});
