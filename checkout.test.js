@@ -50,6 +50,20 @@ test('other-banner quotes revert to the catalog price and unknown identities nev
     assert.equal(quote.pickupVerification.status,status);assert.equal(quote.pickupVerification.otherBannerPoints,other);
   }
 });
+
+test('São Paulo reports the checkout refusal without consulting the store directory',async()=>{
+  const catalog=createRetailer({name:'Drogaria São Paulo',site:'https://example.org'},async()=>Response.json({
+    items:[{id:offer.sku,seller:offer.sellerId,quantity:1,availability:'cannotBeDelivered'}],
+    logisticsInfo:[{itemIndex:0,itemId:offer.sku,slas:[]}],
+  }));
+  const api=withStorefrontPickup(catalog,assert.fail);
+  const quote=await api.local(offer,origin);
+  assert.equal(quote.fulfillmentReason,'no_method_for_origin');
+  assert.equal(quote.localStatus,'unavailable');
+  assert.deepEqual(quote.methods,[]);
+  assert.equal(quote.currentPrice,offer.currentPrice);
+  assert.equal(quote.branchQuantity,undefined);
+});
 test('delivery survives a directory failure, pure delivery skips the directory, and pickup only reports failure',async()=>{
   const delivery={deliveryChannel:'delivery',id:'Entrega',price:100};
   const failed=async()=>{throw Error('directory failed')};
