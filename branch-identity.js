@@ -1,3 +1,5 @@
+import { pickupPlaceConflicts } from 'paguemenos-cli/vtex';
+
 function cnes(unit, banner = 'drogariasaopaulo') {
   return {banner, source:'https://cnes2.datasus.gov.br/Mod_Conjunto.asp?VCo_Unidade=' + unit};
 }
@@ -54,7 +56,7 @@ export function classifyDirectory(rows) {
     stores:[...branches.values()].filter(row => row?.banner === 'drogariasaopaulo'),
     identify(method) {
       const row = byPoint.get(String(method.pickupPointId ?? '').trim().toLowerCase());
-      if (!row?.banner || branches.get(row.id) !== row) return null;
+      if (!row?.banner || branches.get(row.id) !== row || pickupPlaceConflicts(method.address, row.raw.cidade, row.raw.uf)) return null;
       const name = namedBanner(String(method.branch ?? '').replace(/^\s*filial\s*[-:]?\s*/i,''));
       return name && name !== row.banner ? null : row;
     },

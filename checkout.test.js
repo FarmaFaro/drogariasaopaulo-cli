@@ -51,6 +51,21 @@ test('other-banner quotes revert to the catalog price and unknown identities nev
   }
 });
 
+test('a conflicting checkout city leaves that pickup unconfirmed and keeps other valid methods', async()=>{
+  const roster=classifyDirectory([{...raw[0],cidade:'Santos',uf:'SP'},{...raw[1],
+    nome:'Drogaria São Paulo Centro',cidade:'São Vicente',uf:'SP'}]);
+  const wrong=sla('drogariaspachecoabc_1');
+  wrong.pickupStoreInfo.address={city:'Campinas',state:'SP'};
+  const right=sla('drogariasaopaulosul_2');
+  right.pickupStoreInfo.address={city:'SAO VICENTE',state:'sp'};
+  const api=fixture([wrong,right,{id:'Entrega',deliveryChannel:'delivery'}],async()=>roster);
+  const lines=[{offer,quantity:1},{offer:{...offer,sku:'100'},quantity:1}];
+  for(const quote of [await api.local(offer,origin),...await api.basket(lines,origin)]) {
+    assert.deepEqual(quote.methods.map(m=>m.directoryBranchId??m.channel),['2','delivery']);
+    assert.deepEqual(quote.pickupVerification,{status:'incomplete',otherBannerPoints:0,unknownPoints:1});
+  }
+});
+
 test('São Paulo reports the checkout refusal without consulting the store directory',async()=>{
   const catalog=createRetailer({name:'Drogaria São Paulo',site:'https://example.org'},async()=>Response.json({
     items:[{id:offer.sku,seller:offer.sellerId,quantity:1,availability:'cannotBeDelivered'}],
