@@ -17,6 +17,6 @@
   },
   "dependencies": {
     "drogasil-cli": "https://codeload.github.com/farmafaro/drogasil-cli/tar.gz/bad6ef785269abdece31f2afeff35a09bb292a60",
-    "paguemenos-cli": "https://codeload.github.com/farmafaro/paguemenos-cli/tar.gz/b1b28e09eaf2af5351eb9e3956b10d5d4979f824"
+    "paguemenos-cli": "https://codeload.github.com/farmafaro/paguemenos-cli/tar.gz/172247b311831aab887cc0c6498ea95d4e0154ba"
   }
 }
